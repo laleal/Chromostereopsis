@@ -51,6 +51,7 @@ textarea.copy{width:100%;height:140px;margin-top:10px;background:var(--panel);bo
   <div class="bar"><h2 id="resTitle">Session results</h2>
     <div class="btns"><button id="resCsv" class="pm-hide">Download trials (CSV)</button><button id="resHfp" class="pm-hide">Download flicker match (CSV)</button><button id="resAll" class="primary">Download my results</button><button id="resCopy">Copy my results</button><button id="newBtn" hidden>Next participant</button></div></div>
   <p class="status" id="resSave"></p>
+  <p class="status" id="resFlick"></p>
   <div class="runs" id="resRuns"></div>
   <p class="status" id="resNote" hidden>Quick look only: points are the share of trials on which red was judged nearer; the line is a logistic fit. Bias is minus the 50% point, in log units; positive means red looked nearer than its brightness alone predicts.</p>
   <textarea class="copy" id="resBox" hidden readonly aria-label="Trials CSV"></textarea>
@@ -93,7 +94,7 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
       <div class="pm-hide"><select id="group"><option value="control">Control</option><option value="case">Case</option></select></div>
       <div class="f pm-hide" id="planBox"><label for="plan">Run order</label><select id="plan"></select><small id="planNote"></small></div>
       <div class="two pm-hide" id="repsBox">
-        <div class="f"><label for="reps">Repeats per brightness level</label><input id="reps" type="number" min="2" max="30" step="2" value="16"><small id="repsNote"></small></div>
+        <div class="f"><label for="reps">Repeats per brightness level</label><input id="reps" type="number" min="2" max="30" step="2" value="8"><small id="repsNote"></small></div>
         <div class="f"><label for="prac">Practice trials</label><input id="prac" type="number" min="0" max="30" value="10"><small>Before the first run only.</small></div>
       </div>
       <div class="f"><label for="dist">Viewing distance, cm</label><input id="dist" type="number" min="30" max="120" step="1" value="50"><small id="distNote">Measure from your eyes to the screen with a tape measure.</small></div>
@@ -108,11 +109,11 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
     </form>
     <aside class="preview">
       <figure>
-        <svg viewBox="0 0 480 270" role="img" aria-label="Trial display: a red bar left and a blue bar right of a small grey dot, on black">
+        <svg viewBox="0 0 480 270" role="img" aria-label="Trial display: a red bar left and a blue bar right of a small grey cross, on black">
           <rect width="480" height="270" fill="#000"/>
           <rect x="152.5" y="85" width="25" height="100" fill="rgb(200,0,0)"/>
           <rect x="302.5" y="85" width="25" height="100" fill="rgb(0,0,255)"/>
-          <circle cx="240" cy="135" r="3" fill="#555"/>
+          <path d="M234 135h12M240 129v12" stroke="#555" stroke-width="2"/>
         </svg>
         <figcaption>Example of one trial.</figcaption>
       </figure>
@@ -122,7 +123,7 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
           <li>Use a laptop or desktop computer with a keyboard, in Chrome or Edge. A phone or tablet won’t work.</li>
           <li>You need a bank card (to measure your screen), a tape measure, and a see-through-but-blurry eye cover: tissue or baking paper taped over one lens of a pair of glasses, or held over the eye.</li>
           <li>Sit 50 cm from the screen, measured from your eyes, in a dimly lit room with one lamp on.</li>
-          <li>It takes about 30 minutes in two parts. The screen tells you when to cover an eye.</li>
+          <li>It takes about 20 minutes, in four short parts. The screen shows you when to cover an eye and when to take the cover off.</li>
           <li>At the end, download your results file and email it to the researcher.</li>
         </ul>
       </div>
@@ -173,7 +174,9 @@ th{color:var(--mute);font-weight:400}
 #stage{position:fixed;inset:0;z-index:30;background:#000;cursor:none}
 #stage[hidden]{display:none}
 #cv{position:absolute;inset:0;display:block}
-#msg{position:absolute;inset:0;display:grid;place-items:center;padding:8vh 10vw;color:#a8a8a8;font-size:clamp(20px,2.3vw,28px);line-height:1.5;text-align:center;white-space:pre-line;pointer-events:none}
+#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:6vh 8vw;color:#a8a8a8;font-size:clamp(20px,2.3vw,28px);line-height:1.5;text-align:center;pointer-events:none}
+#msg .txt{white-space:pre-line}
+#msg .pic svg{display:block;width:min(46vw,420px);height:auto;max-height:24vh}
 #hint{position:absolute;left:0;right:0;bottom:7vh;padding:0 6vw;color:#7a7a7a;font-size:clamp(16px,1.6vw,20px);text-align:center;pointer-events:none}
 </style>
 <div id="stage" hidden><canvas id="cv"></canvas><div id="msg" aria-live="polite"></div><div id="hint"></div></div>
@@ -184,10 +187,12 @@ const $ = s => document.querySelector(s);
 const LEVELS = [-0.60, -0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45];
 const YR = 0.2126, YB = 0.0722, LMAX = Math.log10(YR / YB), LMIN = -0.6;
 const COND = { both: 'both eyes', one: 'one eye', open: 'both eyes open' };
+// four short runs per session in a mirrored order, so tiredness and practice affect both viewing conditions equally
 const PLANS = {
-  control: [['both,one', 'Both eyes, then one eye'], ['one,both', 'One eye, then both eyes']],
-  case: [['one,one', 'One eye, twice (test–retest)'], ['one,open', 'Other eye covered, then both eyes open']]
+  control: [['both,one,one,both', 'Both, one, one, both'], ['one,both,both,one', 'One, both, both, one']],
+  case: [['both,one,one,both', 'Both, one, one, both'], ['one,both,both,one', 'One, both, both, one']]
 };
+const HFP_N = { start: 4, end: 2 }; // flicker settings: one match at the start used for every run, plus a short check at the end
 const PAUSE = 'pause', QUIT = 'quit';
 const FLICKER_REST_MS = 90000; // after 90 s of continuous flicker the bar pauses for a rest; the setting is kept
 
@@ -219,7 +224,7 @@ const kFramesFor = hz => Math.max(1, Math.round(hz / 30));
 function fillPlans() {
   const g = $('#group').value;
   $('#plan').innerHTML = PLANS[g].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-  $('#planNote').textContent = g === 'control' ? 'Counterbalance: start half of the controls with both eyes and half with one eye.' : 'Use the second order only if the other eye sees some light or shapes.';
+  $('#planNote').textContent = 'Odd participant numbers start with both eyes, even numbers with one eye.';
 }
 function updateNotes() {
   const reps = Number($('#reps').value) || 0;
@@ -308,18 +313,23 @@ function renderRuns() {
 }
 
 // ---------- CSV ----------
-const TRIAL_COLS = ['session_id', 'participant', 'group', 'plan', 'eye', 'run', 'condition', 'phase', 'trial', 'delta_nominal', 'delta_actual', 'red_level', 'blue_level', 'red_side', 'key', 'red_nearer', 'rt_ms', 'timeout', 'hfp_match_log', 'hfp_match_red', 'hfp_sd_log', 'vividness', 'closer', 'px_per_cm', 'distance_cm', 'refresh_hz', 'flicker_hz', 'started_at'];
-const HFP_COLS = ['session_id', 'participant', 'group', 'run', 'condition', 'setting', 'start_log', 'final_log', 'final_red', 'duration_ms', 'timed_out', 'rests', 'dropped_frames'];
+const TRIAL_COLS = ['session_id', 'participant', 'group', 'plan', 'eye', 'run', 'condition', 'phase', 'trial', 'delta_nominal', 'delta_actual', 'red_level', 'blue_level', 'red_side', 'key', 'red_nearer', 'rt_ms', 'timeout', 'hfp_match_log', 'hfp_match_red', 'hfp_sd_log', 'hfp_end_log', 'vividness', 'closer', 'px_per_cm', 'distance_cm', 'refresh_hz', 'flicker_hz', 'started_at'];
+const HFP_COLS = ['session_id', 'participant', 'group', 'block', 'setting', 'start_log', 'final_log', 'final_red', 'duration_ms', 'timed_out', 'rests', 'dropped_frames'];
 const cell = v => { if (v === null || v === undefined) return ''; const s = String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const toCsv = (cols, rows) => [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n') + '\r\n';
 function trialRows(rec) {
   const h = rec.hfp || {}, q = rec.debrief || {};
-  const base = { session_id: rec.sessionId, participant: rec.participant, group: rec.group, plan: rec.plan, eye: rec.eye, run: rec.run, condition: rec.condition, hfp_match_log: h.matchLog, hfp_match_red: h.matchRed, hfp_sd_log: h.sdLog, vividness: q.vividness, closer: q.closer, px_per_cm: rec.pxPerCm, distance_cm: rec.distanceCm, refresh_hz: rec.refreshHz, flicker_hz: rec.flickerHz, started_at: rec.startedAt };
+  const base = { session_id: rec.sessionId, participant: rec.participant, group: rec.group, plan: rec.plan, eye: rec.eye, run: rec.run, condition: rec.condition, hfp_match_log: h.matchLog, hfp_match_red: h.matchRed, hfp_sd_log: h.sdLog, hfp_end_log: rec.hfpEnd ? rec.hfpEnd.matchLog : '', vividness: q.vividness, closer: q.closer, px_per_cm: rec.pxPerCm, distance_cm: rec.distanceCm, refresh_hz: rec.refreshHz, flicker_hz: rec.flickerHz, started_at: rec.startedAt };
   const row = (t, phase) => Object.assign({}, base, { phase, trial: t.n, delta_nominal: t.delta, delta_actual: t.deltaActual, red_level: t.redR, blue_level: 255, red_side: t.redSide, key: t.key, red_nearer: t.redNearer, rt_ms: t.rt, timeout: t.timeout ? 1 : 0 });
   return [...(rec.practice || []).map(t => row(t, 'practice')), ...(rec.trials || []).map(t => row(t, 'test'))];
 }
 function hfpRows(rec) {
-  return ((rec.hfp && rec.hfp.settings) || []).map(x => ({ session_id: rec.sessionId, participant: rec.participant, group: rec.group, run: rec.run, condition: rec.condition, setting: x.setting, start_log: x.startLog, final_log: x.finalLog, final_red: x.finalRed, duration_ms: x.ms, timed_out: x.timedOut ? 1 : 0, rests: x.rests || 0, dropped_frames: x.drops }));
+  // the start match is shared by all runs, so it is listed once (with run 1); the end check once (with the last run).
+  // Older files (v1) had a separate match in every run.
+  const blocks = [];
+  if (rec.hfp && (rec.run === 1 || !(rec.v >= 2))) blocks.push([rec.v >= 2 ? 'start' : `run ${rec.run}`, rec.hfp]);
+  if (rec.hfpEnd && rec.run === rec.runsPlanned) blocks.push(['end', rec.hfpEnd]);
+  return blocks.flatMap(([block, h]) => (h.settings || []).map(x => ({ session_id: rec.sessionId, participant: rec.participant, group: rec.group, block, setting: x.setting, start_log: x.startLog, final_log: x.finalLog, final_red: x.finalRed, duration_ms: x.ms, timed_out: x.timedOut ? 1 : 0, rests: x.rests || 0, dropped_frames: x.drops })));
 }
 async function offer(filename, data, statusEl) {
   if (!dl) {
@@ -354,9 +364,33 @@ let W = 0, H = 0;
 function fitCanvas() { const dpr = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 const deg = d => S.session.pxPerCm * 2 * S.session.distanceCm * Math.tan(d * Math.PI / 360);
 function paint(fn) { S.lastDraw = fn; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); if (fn) fn(); }
-function say(t) { $('#msg').textContent = t; }
+function say(t, pic) {
+  const m = $('#msg'); m.textContent = '';
+  if (pic) { const d = document.createElement('div'); d.className = 'pic'; d.innerHTML = pic; m.appendChild(d); }
+  if (t) { const d = document.createElement('div'); d.className = 'txt'; d.textContent = t; m.appendChild(d); }
+}
 function hint(t) { $('#hint').textContent = t; }
-function fixDot() { ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(2, deg(0.1)), 0, Math.PI * 2); ctx.fill(); }
+// small grey fixation cross, 0.5 deg wide
+function fixCross() {
+  const a = Math.max(6, deg(0.25)), lw = Math.max(2, Math.round(deg(0.08)));
+  ctx.fillStyle = '#6a6a6a';
+  ctx.fillRect(Math.round(W / 2 - a), Math.round(H / 2 - lw / 2), Math.round(2 * a), lw);
+  ctx.fillRect(Math.round(W / 2 - lw / 2), Math.round(H / 2 - a), lw, Math.round(2 * a));
+}
+// eye pictures for the instructions, drawn as you see from inside (your left eye on the left); cover: null, 'left' or 'right'
+function eyesSvg(cover) {
+  const eye = (cx, side) => {
+    const covered = cover === side;
+    let g = `<path d="M${cx - 70} 70 Q${cx} 8 ${cx + 70} 70 Q${cx} 132 ${cx - 70} 70 Z" fill="#111" stroke="#bdbdbd" stroke-width="4"/>`
+      + `<circle cx="${cx}" cy="70" r="24" fill="#7d838b"/><circle cx="${cx}" cy="70" r="10" fill="#000"/><circle cx="${cx + 8}" cy="62" r="4" fill="#e8e8e8"/>`;
+    if (covered) g += `<ellipse cx="${cx}" cy="70" rx="88" ry="62" fill="rgba(175,175,175,.62)" stroke="#e0e0e0" stroke-width="3"/>`;
+    g += `<text x="${cx}" y="170" text-anchor="middle" font-size="25" font-weight="700" fill="#d6d6d6">${side.toUpperCase()} eye</text>`
+      + `<text x="${cx}" y="199" text-anchor="middle" font-size="23" fill="${covered ? '#ffc163' : '#9aa0a8'}">${covered ? 'covered' : 'open'}</text>`;
+    return g;
+  };
+  const label = cover ? `${cover} eye covered, ${cover === 'left' ? 'right' : 'left'} eye open` : 'both eyes open';
+  return `<svg viewBox="0 0 460 210" role="img" aria-label="${label}" font-family="Atkinson Hyperlegible, system-ui, sans-serif">${eye(120, 'left')}${eye(340, 'right')}</svg>`;
+}
 function barAt(cx, color) { const w = deg(1), h = deg(4); ctx.fillStyle = color; ctx.fillRect(Math.round(cx - w / 2), Math.round(H / 2 - h / 2), Math.round(w), Math.round(h)); }
 window.addEventListener('resize', () => { if (S.active) { fitCanvas(); paint(S.lastDraw); } });
 
@@ -405,17 +439,17 @@ async function guarded(fn) {
     catch (err) { if (err !== PAUSE) throw err; if (await pauseScreen() === 'q') throw QUIT; }
   }
 }
-async function instruct(text) { paint(null); say(text + '\n\nPress Space to continue.'); await waitKey([' ']); say(''); }
+async function instruct(text, pic) { paint(null); say(text + '\n\nPress Space to continue.', pic); await waitKey([' ']); say(''); }
 
 // ---------- flicker photometry ----------
-function flickerSetting(s, k, startLog) {
+function flickerSetting(s, k, startLog, n) {
   let L = startLog, frame = 0, raf = 0, drops = 0, rests = 0, resting = false;
   const t0 = performance.now(), dtExp = 1000 / s.refreshHz;
   let last = t0, since = t0;
   return step(done => {
     const finish = () => done({ setting: k, startLog: r4(startLog), startRed: redFor(startLog), finalLog: r4(L), finalRed: redFor(L), ms: Math.round(performance.now() - t0), timedOut: false, rests, drops });
     const atEnd = () => L <= LMIN + 1e-9 || L >= LMAX - 1e-9;
-    const showHint = () => hint(`${k} of 6   ·   ↑ brighter red   ·   ↓ darker red   ·   Space where the flicker is weakest` + (atEnd() ? '   ·   end of the range' : ''));
+    const showHint = () => hint(`${k} of ${n}   ·   ↑ brighter red   ·   ↓ darker red   ·   Space where the flicker is weakest` + (atEnd() ? '   ·   end of the range' : ''));
     const loop = now => {
       if (now - last > dtExp * 1.5) drops++;
       last = now;
@@ -436,29 +470,40 @@ function flickerSetting(s, k, startLog) {
     return () => { cancelAnimationFrame(raf); paint(null); say(''); hint(''); };
   });
 }
-async function doHFP(s, run) {
-  await guarded(() => instruct('Brightness match (6 times)\n\nOne bar flickers quickly between red and blue.\nIgnore its colour: it may look purple, bluish or whitish, and that is fine.\nWatch only how strongly the bar flickers.\n\n1. Press ↑ until the flicker is clearly strong.\n2. Press ↓ step by step: the flicker gets weaker, then stronger again.\n3. Go back to where it was weakest and press Space.\n\n↑ brighter red  ·  ↓ darker red  ·  Shift + arrow: bigger steps  ·  no time limit\nIf the flicker feels uncomfortable, close your eyes and press Esc.'));
-  const starts = shuffle([1, 1, 1, -1, -1, -1]).map(sign => sign * (0.15 + Math.random() * 0.15));
+const HFP_TEXT = 'One bar flickers quickly between red and blue.\nIgnore its colour: it may look purple, bluish or whitish, and that is fine.\nWatch only how strongly the bar flickers.\n\n1. Press ↑ until the flicker is clearly strong.\n2. Press ↓ step by step: the flicker gets weaker, then stronger again.\n3. Go back to where it was weakest and press Space.\n\n↑ brighter red  ·  ↓ darker red  ·  Shift + arrow: bigger steps  ·  no time limit\nIf the flicker feels uncomfortable, close your eyes and press Esc.';
+// one flicker block, always with both eyes open: 'start' (the match used for every run) or 'end' (a check that it has not drifted)
+async function doHFP(s, block) {
+  const n = HFP_N[block], name = block === 'start' ? 'Brightness match' : 'Brightness check';
+  const coverOn = block === 'end' && s.conditions[s.conditions.length - 1] === 'one';
+  await guarded(() => instruct(block === 'start' ? 'Brightness match\n\nKeep BOTH eyes open for this part.\nNo eye cover.' : 'Last step: brightness check\n\n' + (coverOn ? 'Take off the eye cover.\nKeep BOTH eyes open.' : 'Keep BOTH eyes open.\nNo eye cover.'), eyesSvg(null)));
+  await guarded(() => instruct(`${name} (${n} times)\n\n` + (block === 'end' ? 'The same as at the start.\n' : '') + HFP_TEXT));
+  // starting points: one too dark and one too bright per pair, centred on the person's own match once it is known
+  const clampL = L => Math.min(LMAX, Math.max(LMIN, L));
+  const pair = c => shuffle([1, -1]).map(sign => clampL(c + sign * (0.15 + Math.random() * 0.15)));
   const settings = [];
-  for (let k = 0; k < 6; k++) {
+  let starts = pair(block === 'start' ? 0 : s.hfp.matchLog);
+  for (let k = 0; k < n; k++) {
+    if (k > 0 && k % 2 === 0) starts = starts.concat(pair(mean(settings.map(x => x.finalLog))));
+    const st = starts[k];
     settings.push(await guarded(async () => {
-      paint(null); hint(''); say(`Brightness match ${k + 1} of 6`); await wait(900); say('');
-      return flickerSetting(s, k + 1, starts[k]);
+      paint(null); hint(''); say(`${name} ${k + 1} of ${n}`); await wait(900); say('');
+      return flickerSetting(s, k + 1, st, n);
     }));
   }
   hint('');
   const logs = settings.map(x => x.finalLog), m = mean(logs);
-  run.hfp = { settings, matchLog: r4(m), matchRed: redFor(m), sdLog: r4(sd(logs)) };
+  return { block, settings, matchLog: r4(m), matchRed: redFor(m), sdLog: r4(sd(logs)) };
 }
 
 // ---------- depth trials ----------
-const DEPTH_TEXT = 'Which bar looks closer?\n\nTwo bars will appear, one red and one blue. They are the same size.\nPress ← if the LEFT bar looks closer to you, → if the RIGHT bar looks closer.\nThere is no right answer and no time limit: go with your impression. You may look at both bars.\nIf the bars look equally close, guess — but don’t always press the same key.';
+const DEPTH_TEXT = 'Which bar looks closer?\n\nTwo bars will appear, one red and one blue, with a small cross between them. They are the same size.\nKeep your eyes on the cross. Judge both bars from there, without looking straight at them.\nPress ← if the LEFT bar looks closer to you, → if the RIGHT bar looks closer.\nThere is no right answer and no time limit: go with your impression.\nIf the bars look equally close, guess — but don’t always press the same key.';
+const DEPTH_AGAIN = 'Same task: which bar looks closer?\n\nKeep your eyes on the cross.\n← left bar closer  ·  → right bar closer';
 async function oneTrial(s, run, t) {
   const m = run.hfp.matchLog, redR = redFor(m + t.delta), deltaActual = logOf(redR) - m;
   paint(null); await wait(500);
-  paint(fixDot); await wait(500);
+  paint(fixCross); await wait(500);
   const off = deg(3), xRed = t.redSide === 'L' ? W / 2 - off : W / 2 + off, xBlue = t.redSide === 'L' ? W / 2 + off : W / 2 - off;
-  paint(() => { fixDot(); barAt(xRed, `rgb(${redR},0,0)`); barAt(xBlue, 'rgb(0,0,255)'); });
+  paint(() => { fixCross(); barAt(xRed, `rgb(${redR},0,0)`); barAt(xBlue, 'rgb(0,0,255)'); });
   const t0 = performance.now();
   const key = await waitKey(['ArrowLeft', 'ArrowRight']);
   const rt = performance.now() - t0;
@@ -467,7 +512,7 @@ async function oneTrial(s, run, t) {
   return { delta: t.delta, deltaActual: r4(deltaActual), redR, redSide: t.redSide, key: side, redNearer: side ? (side === t.redSide ? 1 : 0) : null, rt: side ? Math.round(rt) : null, timeout: !side, redo: !!t.redo };
 }
 async function trialLoop(s, run, list, out, practice) {
-  const half = practice ? -1 : Math.floor(list.length / 2);
+  const half = practice || list.length < 100 ? -1 : Math.floor(list.length / 2);
   for (let i = 0; i < list.length; i++) {
     if (i === half) await guarded(() => instruct('Short break: half of this part is done.'));
     const res = await guarded(() => oneTrial(s, run, list[i]));
@@ -483,7 +528,7 @@ async function doDepth(s, run) {
     await trialLoop(s, run, prac, run.practice, true);
     await guarded(() => instruct('Practice done. The real trials start now; same task.'));
   } else {
-    await guarded(() => instruct(DEPTH_TEXT));
+    await guarded(() => instruct(run.index === 1 ? DEPTH_TEXT : DEPTH_AGAIN));
   }
   const list = [];
   for (const d of LEVELS) for (let r = 0; r < s.reps; r++) list.push({ delta: d, redSide: r % 2 ? 'R' : 'L' });
@@ -555,7 +600,7 @@ function plotSvg(sum) {
 
 // ---------- saving ----------
 function runRecord(s, run) {
-  return { v: 1, id: `${s.id}_r${run.index}`, sessionId: s.id, participant: s.participant, group: s.group, plan: s.plan, eye: s.eye, run: run.index, condition: run.condition, reps: s.reps, distanceCm: s.distanceCm, pxPerCm: r4(s.pxPerCm), refreshHz: r4(s.refreshHz), framesPerColour: s.kFrames, flickerHz: r4(s.flickerHz), screen: s.screen, ua: s.ua, startedAt: run.startedAt, endedAt: run.endedAt, savedAt: stamp(), savedAtMs: Date.now(), aborted: !!run.aborted, hfp: run.hfp, practice: run.practice, trials: run.trials, debrief: run.debrief, summary: run.summary };
+  return { v: 2, id: `${s.id}_r${run.index}`, sessionId: s.id, participant: s.participant, group: s.group, plan: s.plan, eye: s.eye, run: run.index, runsPlanned: s.conditions.length, condition: run.condition, reps: s.reps, distanceCm: s.distanceCm, pxPerCm: r4(s.pxPerCm), refreshHz: r4(s.refreshHz), framesPerColour: s.kFrames, flickerHz: r4(s.flickerHz), screen: s.screen, ua: s.ua, startedAt: run.startedAt, endedAt: run.endedAt, savedAt: stamp(), savedAtMs: Date.now(), aborted: !!run.aborted, hfp: run.hfp, hfpEnd: s.hfpEnd || null, practice: run.practice, trials: run.trials, debrief: run.debrief, summary: run.summary };
 }
 async function saveRun(s, run) {
   const rec = runRecord(s, run);
@@ -574,27 +619,34 @@ async function saveRun(s, run) {
 // ---------- the session ----------
 function runIntro(s, run) {
   const other = s.eye === 'right' ? 'left' : 'right';
-  const how = run.condition === 'one' ? `Cover your ${other} eye with the eye cover.\nLook with your ${s.eye} eye only.` : run.condition === 'open' ? 'Keep both eyes open, with no cover.' : 'Look with both eyes. Remove any eye cover.';
-  return `Part ${run.index} of ${s.conditions.length}\n\n${how}\nKeep your head ${s.distanceCm} cm from the screen.`;
+  const how = run.condition === 'one' ? `Cover your ${other.toUpperCase()} eye with the eye cover.\nLook with your ${s.eye.toUpperCase()} eye only.` : run.index === 1 ? 'Look with BOTH eyes.\nNo eye cover.' : 'Look with BOTH eyes.\nTake off the eye cover.';
+  const done = run.index > 1 ? `Part ${run.index - 1} is done. Take a short break if you like.\n\n` : '';
+  return { text: `${done}Part ${run.index} of ${s.conditions.length}\n\n${how}\nKeep your head ${s.distanceCm} cm from the screen.`, pic: eyesSvg(run.condition === 'one' ? other : null) };
 }
 async function runSession(s) {
-  for (let i = 0; i < s.conditions.length; i++) {
-    const run = { index: i + 1, condition: s.conditions[i], startedAt: stamp(), hfp: null, practice: [], trials: [], debrief: {} };
+  // one brightness match at the start (both eyes open) is used for every run
+  try {
+    await guarded(() => instruct('Welcome\n\nThis takes about 20 minutes, in four short parts.\n' + (PMODE ? 'Follow the instructions on the screen.' : 'The experimenter will guide you.') + (S.wantFs ? '' : '\n\n(Full screen was not available: please maximise the window.)')));
+    s.hfp = await doHFP(s, 'start');
+  } catch (err) { if (err === QUIT) s.quit = true; else throw err; }
+  for (let i = 0; !s.quit && i < s.conditions.length; i++) {
+    const last = i === s.conditions.length - 1;
+    const run = { index: i + 1, condition: s.conditions[i], startedAt: stamp(), hfp: s.hfp, practice: [], trials: [], debrief: {} };
     s.runs.push(run);
     try {
-      if (i === 0) await guarded(() => instruct('Welcome\n\nThis takes about half an hour, with short breaks.\n' + (PMODE ? 'Follow the instructions on the screen.' : 'The experimenter will guide you.') + (S.wantFs ? '' : '\n\n(Full screen was not available: please maximise the window.)')));
-      await guarded(() => instruct(runIntro(s, run)));
-      await doHFP(s, run);
+      const intro = runIntro(s, run);
+      await guarded(() => instruct(intro.text, intro.pic));
       await doDepth(s, run);
       await doDebrief(run);
-    } catch (err) { if (err === QUIT) run.aborted = true; else throw err; }
-    run.endedAt = stamp();
+      run.endedAt = stamp();
+      // short check at the end that the match has not drifted; quitting here keeps the finished run
+      if (last) { try { s.hfpEnd = await doHFP(s, 'end'); } catch (err) { if (err !== QUIT) throw err; } }
+    } catch (err) { if (err === QUIT) { run.aborted = true; s.quit = true; } else throw err; }
+    run.endedAt = run.endedAt || stamp();
     run.summary = summarize(run);
     paint(null); say('Saving…');
     await saveRun(s, run);
     say('');
-    if (run.aborted) break;
-    if (i < s.conditions.length - 1) { try { await guarded(() => instruct(`Part ${i + 1} is done. Take a short break.\n` + (PMODE ? `Part ${i + 2} starts when you are ready.` : `The experimenter will set up part ${i + 2}.`))); } catch (err) { if (err === QUIT) break; throw err; } }
   }
   paint(null); say('All done. Thank you!');
   await new Promise(r => setTimeout(r, 1500));
@@ -610,6 +662,8 @@ function showResults(s) {
     const deb = q.vividness == null ? '–' : `depth ${q.vividness}/4 · closer: ${q.closer}`;
     return `<article class="run"><h3>Run ${r.index} · ${esc(COND[r.condition])}${r.aborted ? ' · ended early' : ''}</h3><dl class="stats"><div><dt>Flicker match</dt><dd>${match}</dd></div><div><dt>Bias</dt><dd>${bias}</dd></div><div><dt>Slope</dt><dd>${slope}</dd></div><div><dt>Trials</dt><dd>${m.valid} answered${m.timeouts ? `, ${m.timeouts} timed out` : ''}</dd></div><div><dt>Debrief</dt><dd>${esc(deb)}</dd></div>${PMODE ? '' : `<div><dt>Storage</dt><dd>${esc(r.saveState || '')}</dd></div>`}</dl><div class="plot">${plotSvg(m)}</div></article>`;
   }).join('') || '<p class="status">No run was completed.</p>';
+  const h0 = s.hfp, h1 = s.hfpEnd;
+  $('#resFlick').textContent = !h0 ? '' : `Flicker match for all parts: red ${h0.matchRed} (${fmt(h0.matchLog)} log, ${h0.settings.length} settings, SD ${h0.sdLog.toFixed(3)})` + (h1 ? ` · check at the end: red ${h1.matchRed} (${fmt(h1.matchLog - h0.matchLog)} log from the start)` : ' · no check at the end');
   const unsaved = done.filter(r => r.saveState !== 'saved').length;
   $('#resSave').textContent = !done.length ? '' : (db && !unsaved) ? 'All runs are saved with this page. You can also download the file.' : 'Thank you! Press “Download my results” and email the file to the researcher before closing this page. If downloading doesn’t work, press Copy and paste the text into an email.';
   $('#results').hidden = false;
@@ -633,13 +687,14 @@ $('#setup').addEventListener('submit', async e => {
   if (S.active || formState()) { refreshStart(); return; }
   S.wantFs = await goFullscreen();
   if (document.activeElement) document.activeElement.blur();
-  // order of the two parts: code C1 = the one-eyed case (one eye, twice); other codes alternate by number (odd: both eyes first)
+  // four runs in a mirrored order; everyone, including the case (code C1), alternates by number: odd starts with both eyes, even with one eye
   const code = cleanCode(), isCase = /^c1$/i.test(code), num = parseInt((code.match(/\d+/) || [''])[0], 10);
-  const plan = isCase ? 'one,one' : Number.isFinite(num) ? (num % 2 ? 'both,one' : 'one,both') : (Math.random() < 0.5 ? 'both,one' : 'one,both');
+  const bothFirst = Number.isFinite(num) ? num % 2 === 1 : Math.random() < 0.5;
+  const plan = bothFirst ? 'both,one,one,both' : 'one,both,both,one';
   const s = {
     id: `${code}-${idStamp()}`, participant: code, group: isCase ? 'case' : 'control', plan, conditions: plan.split(','),
     eye: $('#eye').value, reps: Number($('#reps').value), practiceN: Number($('#prac').value), distanceCm: Number($('#dist').value), pxPerCm,
-    refreshHz, kFrames: 1, flickerHz: 0, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio || 1 }, ua: navigator.userAgent, runs: []
+    refreshHz, kFrames: 1, flickerHz: 0, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio || 1 }, ua: navigator.userAgent, hfp: null, hfpEnd: null, runs: []
   };
   S.session = s; lastSession = s;
   $('#stage').hidden = false; document.body.style.overflow = 'hidden';
