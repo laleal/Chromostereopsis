@@ -200,10 +200,13 @@ const PLANS = {
   case: [['both,one,one,both', 'Both, one, one, both'], ['one,both,both,one', 'One, both, both, one']]
 };
 // brightness match by minimum motion: one match at the start (used for every run) plus a short check at the end.
-// Stripes 2 deg apart in an 8 x 4 deg field around the cross, so the match covers where the bars appear; each frame lasts about
-// 67 ms; the light/dark frames have 15% contrast. The stripes keep moving until the answer: after 6 s the hint suggests a guess,
-// and a round still unanswered after 15 s is shown again later. Practice gives feedback until four answers in a row are right.
-const MM = { periodDeg: 2, fieldW: 8, fieldH: 4, frameMs: 67, lure: 0.15, nudgeMs: 6000, timeoutMs: 15000, itiMs: 600, pracL: 0.4, pracNeed: 4, pracMax: 12, lapse: 0.02, lmin: -0.8 };
+// Horizontal stripes 2 deg apart, in two 2 x 4 deg windows centred where the bars appear (3 deg left and right of the cross),
+// drifting smoothly up or down at 2 Hz; the light/dark component has 10% contrast (Cavanagh, MacLeod & Anstis 1987).
+// The stripes keep moving until the answer: after 6 s the hint suggests a guess, and a round still unanswered after 15 s is
+// shown again later. Practice: easy rounds with feedback until three in a row are right, then four medium rounds with feedback.
+// After the staircases, a fine-tuning block of 20 rounds sits at fixed steps around their estimate; all rounds are fitted together.
+const MM = { periodDeg: 2, winW: 2, winH: 4, winX: 3, driftHz: 2, lure: 0.10, nudgeMs: 6000, timeoutMs: 15000, itiMs: 600,
+  pracEasy: 0.4, pracNeed: 3, pracMax: 12, pracMid: 0.3, pracMidN: 4, fine: [-0.08, -0.04, 0, 0.04, 0.08], fineReps: 4, maxSpread: 0.15, lapse: 0.02, lmin: -0.8 };
 // two staircases per block, one starting with red too bright and one too dim; the step halves after the 2nd and 4th reversal
 const MM_BLOCK = { start: { offset: 0.3, step: 0.08, revs: 8, maxPer: 30 }, end: { offset: 0.2, step: 0.04, revs: 4, maxPer: 16 } };
 const PAUSE = 'pause', QUIT = 'quit';
@@ -231,7 +234,6 @@ const store = {
 // ---------- setup form ----------
 let pxPerCm = store.get('chromo-pxPerCm', null);
 let refreshHz = null;
-const mmFramesFor = hz => Math.max(1, Math.round(MM.frameMs * hz / 1000)); // screen frames per stripe frame
 
 function fillPlans() {
   const g = $('#group').value;
@@ -246,10 +248,9 @@ function updateNotes() {
 }
 function showHz() {
   if (!refreshHz) { $('#hzTxt').textContent = 'Measuring…'; return; }
-  const k = mmFramesFor(refreshHz);
   const odd = refreshHz < 50 || refreshHz > 250;
   $('#hzTxt').innerHTML = odd ? '<span class="warn">Unusual screen: try another browser or computer</span>' : '<span class="okc">OK</span>';
-  $('#hzTxt').title = `${refreshHz.toFixed(0)} Hz screen, stripes step every ${k} frame${k > 1 ? 's' : ''} (${(k * 1000 / refreshHz).toFixed(0)} ms)`;
+  $('#hzTxt').title = `${refreshHz.toFixed(0)} Hz screen`;
 }
 function measureRefresh() {
   return new Promise(res => {
@@ -342,12 +343,12 @@ function trialRows(rec) {
 function matchRows(rec) {
   // the start match is shared by all runs, so it is listed once (with run 1); the end check once (with the last run).
   // Older files (v1) had a separate match in every run. v1 and v2 files hold flicker settings, v3 files minimum-motion rounds.
-  const blocks = [], h = matchOf(rec), e = matchEndOf(rec), lr = d => d === 1 ? 'right' : d === -1 ? 'left' : '';
+  const blocks = [], h = matchOf(rec), e = matchEndOf(rec), lr = (d, m) => { const v = m.stimulus && m.stimulus.axis === 'vertical'; return d === 1 ? (v ? 'up' : 'right') : d === -1 ? (v ? 'down' : 'left') : ''; };
   if (h && (rec.run === 1 || !(rec.v >= 2))) blocks.push([rec.v >= 2 ? 'start' : `run ${rec.run}`, h]);
   if (e && rec.run === rec.runsPlanned) blocks.push(['end', e]);
   const id = { session_id: rec.sessionId, participant: rec.participant, group: rec.group };
   return blocks.flatMap(([block, m]) => m.method === 'minimum-motion'
-    ? [...(m.practice || []).map(t => ['practice', t]), ...(m.trials || []).map(t => ['test', t])].map(([phase, t]) => Object.assign({}, id, { method: m.method, block: t.block || block, phase, n: t.n, stair: t.stair, level_log: t.Lact, red_level: t.red, red_brighter_drift: lr(t.dir), key: lr(t.key), red_brighter: t.redBrighter ? 1 : 0, correct: t.correct == null ? '' : t.correct ? 1 : 0, rt_ms: t.rt, timeout: t.timeout ? 1 : 0, reversal: t.rev ? 1 : 0, redo: t.redo ? 1 : 0, dropped_frames: t.drops }))
+    ? [...(m.practice || []).map(t => ['practice', t]), ...(m.trials || []).map(t => ['test', t])].map(([phase, t]) => Object.assign({}, id, { method: m.method, block: t.block || block, phase, n: t.n, stair: t.stair, level_log: t.Lact, red_level: t.red, red_brighter_drift: lr(t.dir, m), key: lr(t.key, m), red_brighter: t.redBrighter ? 1 : 0, correct: t.correct == null ? '' : t.correct ? 1 : 0, rt_ms: t.rt, timeout: t.timeout ? 1 : 0, reversal: t.rev ? 1 : 0, redo: t.redo ? 1 : 0, dropped_frames: t.drops }))
     : (m.settings || []).map(x => Object.assign({}, id, { method: 'flicker', block, phase: 'setting', n: x.setting, level_log: x.finalLog, red_level: x.finalRed, rt_ms: x.ms, start_log: x.startLog, rests: x.rests || 0, dropped_frames: x.drops })));
 }
 async function offer(filename, data, statusEl) {
@@ -434,7 +435,7 @@ document.addEventListener('keydown', e => {
   if (!S.active) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
-  if (e.repeat && k !== 'ArrowUp' && k !== 'ArrowDown') return;
+  if (e.repeat) return;
   if (!S.paused && (k === 'Escape' || k === 'p')) { interrupt(); return; }
   if (keyHandler) keyHandler({ key: k, shift: e.shiftKey });
 });
@@ -464,39 +465,39 @@ async function guarded(fn) {
 async function instruct(text, pic) { paint(null); say(text + '\n\nPress Space to continue.', pic); await waitKey([' ']); say(''); }
 
 // ---------- brightness match: minimum motion ----------
-// Red/blue stripes alternate with faint light/dark stripes, each frame a quarter cycle further on. The motion system is nearly
-// colour-blind, so the stripes drift one way when red is brighter than blue and the other way when blue is brighter; near equal
-// luminance the drift disappears. Two staircases on the left/right answers find that point (Anstis & Cavanagh 1983).
-const MM_HINT = '←  left          →  right';
-const MM_NUDGE = 'Not sure? Just guess:     ←  left          →  right';
-const MM_TEXT = 'Stripes will move to the LEFT or to the RIGHT.\n\nKeep your eyes on the cross.\nWatch the whole pattern move, like a conveyor belt.\nPress ← if it moves left, → if it moves right.\nThe stripes keep moving until you answer, so take your time.\nSome rounds are hard to tell: then just guess.';
-// the four frames of one round as one-pixel-high strips: red/blue, light/dark, red/blue swapped, light/dark swapped
-function mmFrames(red, phi0, dir) {
-  const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(deg(MM.fieldW) * dpr)), per = deg(MM.periodDeg) * dpr, R = lin(red);
-  return [0, 1, 2, 3].map(k => {
-    const c = document.createElement('canvas'); c.width = w; c.height = 1;
-    const g = c.getContext('2d'), im = g.createImageData(w, 1), d = im.data;
-    const cp = Math.cos(k * Math.PI / 2), lp = -dir * MM.lure * Math.sin(k * Math.PI / 2);
-    for (let x = 0; x < w; x++) {
-      const th = 2 * Math.PI * x / per - phi0, cm = cp * Math.sin(th), lm = lp * Math.cos(th), i = 4 * x;
-      d[i] = enc(R / 2 * (1 + cm + lm)); d[i + 1] = 0; d[i + 2] = enc((1 - cm + lm) / 2); d[i + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    return c;
-  });
+// Red/blue stripes are mixed with faint light/dark stripes a quarter cycle away, both counterphasing smoothly in time (Cavanagh,
+// MacLeod & Anstis 1987). The motion system is nearly colour-blind, so the stripes drift one way when red is brighter than blue and
+// the other way when blue is brighter; near equal luminance the drift disappears. Two staircases plus a fine-tuning block find that
+// point. The stripes are horizontal and move up or down, in two windows where the bars appear, with the cross alone in the middle.
+const MM_HINT = '↑  up          ↓  down';
+const MM_NUDGE = 'Not sure? Just guess:     ↑  up          ↓  down';
+const MM_TEXT = 'Stripes will appear left and right of the cross. They move UP or DOWN, both sides together.\n\nKeep your eyes on the cross. Don’t look at the stripes directly.\nWatch the whole pattern move, like a conveyor belt.\nPress ↑ if it moves up, ↓ if it moves down.\nThe stripes keep moving until you answer, so take your time.\nSome rounds are hard to tell: then just guess.';
+// one column of the stripes at temporal phase psi; dir 1 means they move up when red is the brighter colour
+const mmCol = document.createElement('canvas'); mmCol.width = 1;
+function mmColumn(red, psi, phi0, dir) {
+  const dpr = window.devicePixelRatio || 1, h = Math.max(1, Math.round(deg(MM.winH) * dpr)), per = deg(MM.periodDeg) * dpr, R = lin(red);
+  if (mmCol.height !== h) mmCol.height = h;
+  const g = mmCol.getContext('2d'), im = g.createImageData(1, h), d = im.data;
+  const cp = Math.sqrt(1 - MM.lure * MM.lure) * Math.cos(psi), lp = -dir * MM.lure * Math.sin(psi);
+  for (let y = 0; y < h; y++) {
+    const th = 2 * Math.PI * (h - 1 - y) / per - phi0, cm = cp * Math.sin(th), lm = lp * Math.cos(th), i = 4 * y;
+    d[i] = enc(R / 2 * (1 + cm + lm)); d[i + 1] = 0; d[i + 2] = enc((1 - cm + lm) / 2); d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  return mmCol;
 }
-function mmDraw(frame) {
-  const fw = deg(MM.fieldW), fh = deg(MM.fieldH);
+function mmDraw(col) {
+  const ww = deg(MM.winW), wh = deg(MM.winH), off = deg(MM.winX);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(frame, 0, 0, frame.width, 1, Math.round(W / 2 - fw / 2), Math.round(H / 2 - fh / 2), fw, fh);
-  fixCross(true);
+  for (const sx of [-1, 1]) ctx.drawImage(col, 0, 0, 1, col.height, Math.round(W / 2 + sx * off - ww / 2), Math.round(H / 2 - wh / 2), Math.round(ww), wh);
+  fixCross();
 }
 // one round: the stripes keep moving until an arrow key is pressed. After MM.nudgeMs the hint suggests guessing;
 // after MM.timeoutMs the round ends without an answer
 function mmShow(s, tr) {
-  const frames = mmFrames(tr.red, tr.phi0, tr.dir), dt = 1000 / s.refreshHz, fm = s.mmFrames * dt;
+  const dt = 1000 / s.refreshHz;
   return step(done => {
-    let raf = 0, t0 = 0, last = 0, kPrev = -1, drops = 0, nudged = false;
+    let raf = 0, t0 = 0, last = 0, drops = 0, nudged = false;
     const loop = now => {
       if (!t0) t0 = now;
       if (last && now - last > dt * 1.5) drops++;
@@ -504,16 +505,16 @@ function mmShow(s, tr) {
       const el = now - t0;
       if (el >= MM.timeoutMs) { done({ key: 0, rt: null, drops, timeout: true }); return; }
       if (!nudged && el >= MM.nudgeMs) { nudged = true; hint(MM_NUDGE); }
-      const k = Math.floor((el + dt / 2) / fm) % 4;
-      if (k !== kPrev) { kPrev = k; paint(() => mmDraw(frames[k])); }
+      const col = mmColumn(tr.red, 2 * Math.PI * MM.driftHz * el / 1000, tr.phi0, tr.dir);
+      paint(() => mmDraw(col));
       raf = requestAnimationFrame(loop);
     };
-    keyHandler = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') done({ key: e.key === 'ArrowRight' ? 1 : -1, rt: t0 ? Math.round(performance.now() - t0) : 0, drops, timeout: false }); };
+    keyHandler = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') done({ key: e.key === 'ArrowUp' ? 1 : -1, rt: t0 ? Math.round(performance.now() - t0) : 0, drops, timeout: false }); };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); paint(fixCross); };
   });
 }
-// a round at red level L (log red:blue luminance); dir 1 means the stripes move right if red is the brighter colour
+// a round at red level L (log red:blue luminance)
 async function mmTrial(s, L) {
   const red = redFor(Math.min(LMAX, Math.max(MM.lmin, L)));
   const tr = { red, Lact: r4(logOf(red)), dir: Math.random() < 0.5 ? 1 : -1, phi0: Math.random() * 2 * Math.PI };
@@ -521,16 +522,16 @@ async function mmTrial(s, L) {
   if (r.timeout) { hint(''); await guarded(() => instruct('No answer that time.\n\nIf you are not sure which way the stripes move, just guess.')); }
   return { L: r4(L), Lact: tr.Lact, red, dir: tr.dir, key: r.key, redBrighter: !r.timeout && r.key === tr.dir, rt: r.rt, drops: r.drops, timeout: r.timeout };
 }
-// practice at clearly unequal levels, with feedback, until `need` answers in a row are right (at most `max` rounds)
-async function mmPractice(s, out, need = MM.pracNeed, max = MM.pracMax) {
+// practice at red level ±L with feedback, until `need` answers in a row are right (at most `max` rounds)
+async function mmPractice(s, out, need, max, L) {
   let streak = 0;
   for (let k = 0; k < max && streak < need; k++) {
-    const t = await mmTrial(s, Math.random() < 0.5 ? MM.pracL : -MM.pracL);
+    const t = await mmTrial(s, Math.random() < 0.5 ? L : -L);
     const truth = t.Lact > 0 ? t.dir : -t.dir;
     t.correct = !t.timeout && t.key === truth; t.n = out.length + 1; out.push(t);
     streak = t.correct ? streak + 1 : 0;
     if (t.timeout) continue;
-    await guarded(async () => { paint(null); say(t.correct ? 'Correct!' : `Not quite: that one moved ${truth > 0 ? 'RIGHT' : 'LEFT'}.`); await wait(t.correct ? 800 : 1800); say(''); });
+    await guarded(async () => { paint(null); say(t.correct ? 'Correct!' : `Not quite: that one moved ${truth > 0 ? 'UP' : 'DOWN'}.`); await wait(t.correct ? 800 : 1800); say(''); });
   }
   return streak >= need;
 }
@@ -552,6 +553,15 @@ async function mmStairs(s, out, center, cfg, block) {
   }
   return stairs.map(x => ({ block, start: x.start, reversals: x.revs, trials: x.n }));
 }
+// fine-tuning: rounds at fixed steps around the staircase estimate, in random order, so the curve is pinned down at the switch point
+async function mmFine(s, out, center, block) {
+  const list = shuffle(MM.fine.flatMap(d => Array(MM.fineReps).fill(d)));
+  for (const d of list) {
+    const t = await mmTrial(s, center + d);
+    Object.assign(t, { n: out.length + 1, block, stair: 'fine', redo: t.drops >= 3 || t.timeout, rev: false });
+    out.push(t);
+  }
+}
 // logistic curve with a 2% lapse rate, fitted by maximum likelihood on a grid; SE of the match from the profile likelihood
 function mmFit(ts) {
   const x = ts.map(t => t.Lact), y = ts.map(t => t.redBrighter ? 1 : 0), n = x.length;
@@ -572,39 +582,46 @@ function mmFit(ts) {
   for (let d = 0.0025; d <= 0.3; d += 0.0025) { if (prof(m + d) < f0 - 0.5) break; dR = d; }
   return { ok: u > u0 + 1e-9 && m > xlo - 0.05 && m < xhi + 0.05, pse: m, slope: Math.exp(u), se: (dL + dR) / 2 + 0.00125 };
 }
+// one number for a block, with a plain-word reliability: precise / usable / uncertain / failed
 function mmSummary(ts, stairs) {
   const use = ts.filter(t => !t.redo), f = mmFit(use);
-  const rv = stairs.map(x => x.reversals.length > 2 ? mean(x.reversals.slice(2)) : null).filter(v => v != null);
-  const rev = rv.length ? mean(rv) : null, ok = !!(f && f.ok);
+  const each = stairs.map(x => x.reversals.length > 2 ? mean(x.reversals.slice(2)) : null).filter(v => v != null);
+  const rev = each.length ? mean(each) : null, spread = each.length > 1 ? Math.max(...each) - Math.min(...each) : 0, ok = !!(f && f.ok);
   const m = Math.min(LMAX, Math.max(MM.lmin, ok ? f.pse : rev != null ? rev : 0));
-  const reliability = ok ? (f.se < 0.02 ? 'precise' : f.se < 0.04 ? 'usable' : 'uncertain') : rev != null ? 'no curve: staircase average' : 'failed: nominal match';
-  return { matchLog: r4(m), matchRed: redFor(m), seLog: ok ? r4(f.se) : null, slope: ok ? r4(f.slope) : null, reversalLog: rev == null ? null : r4(rev), reliability, nTrials: use.length };
+  let reliability = ok ? (f.se < 0.02 ? 'precise' : f.se < 0.04 ? 'usable' : 'uncertain') : 'failed: no clear switch point';
+  if (ok && spread > MM.maxSpread && reliability !== 'uncertain') reliability = 'uncertain: staircases disagree';
+  return { matchLog: r4(m), matchRed: redFor(m), seLog: ok ? r4(f.se) : null, slope: ok ? r4(f.slope) : null, reversalLog: rev == null ? null : r4(rev), staircaseSpread: r4(spread), reliability, nTrials: use.length };
 }
-const mmRank = x => ({ precise: 4, usable: 3, uncertain: 2 })[x.reliability] || (x.reversalLog != null ? 1 : 0);
+const mmRank = x => /^precise/.test(x.reliability) ? 4 : /^usable/.test(x.reliability) ? 3 : /^uncertain/.test(x.reliability) ? 2 : 1;
+const mmCenter = (ts, stairs) => mmSummary(ts, stairs).matchLog;
 // one brightness block, always with both eyes open: 'start' (the match used for every run) or 'end' (a check that it has not drifted)
 async function doMatch(s, block) {
   const coverOn = block === 'end' && s.conditions[s.conditions.length - 1] === 'one';
   hint('');
   await guarded(() => instruct(block === 'start' ? 'Brightness match\n\nKeep BOTH eyes open for this part.\nNo eye cover.' : 'Last step: brightness check\n\n' + (coverOn ? 'Take off the eye cover.\nKeep BOTH eyes open.' : 'Keep BOTH eyes open.\nNo eye cover.'), eyesSvg(null)));
-  const res = { method: 'minimum-motion', block, stimulus: { periodDeg: MM.periodDeg, fieldDeg: [MM.fieldW, MM.fieldH], frameMs: r4(s.mmFrameMs), lureContrast: MM.lure, nudgeMs: MM.nudgeMs, timeoutMs: MM.timeoutMs }, practice: [], trials: [], stairs: [] };
+  const res = { method: 'minimum-motion', block, stimulus: { axis: 'vertical', periodDeg: MM.periodDeg, windowDeg: [MM.winW, MM.winH], windowCentresDeg: [-MM.winX, MM.winX], driftHz: MM.driftHz, motion: 'smooth', lureContrast: MM.lure, nudgeMs: MM.nudgeMs, timeoutMs: MM.timeoutMs }, practice: [], trials: [], stairs: [] };
   let sum;
   if (block === 'start') {
     await guarded(() => instruct(MM_TEXT + '\n\nFirst some practice rounds, with feedback.'));
-    res.practiceOk = await mmPractice(s, res.practice);
-    hint(''); await guarded(() => instruct('Practice done.\n\nNow the real rounds: same task, no feedback.\nAbout two minutes.'));
+    res.practiceOk = await mmPractice(s, res.practice, MM.pracNeed, MM.pracMax, MM.pracEasy);
+    await mmPractice(s, res.practice, MM.pracMidN, MM.pracMidN, MM.pracMid);
+    hint(''); await guarded(() => instruct('Practice done.\n\nNow the real rounds: same task, no feedback.\nNear the end many rounds are very hard to tell: that is normal, just guess.\nAbout three minutes.'));
     res.stairs = await mmStairs(s, res.trials, 0, MM_BLOCK.start, 'start');
+    await mmFine(s, res.trials, mmCenter(res.trials, res.stairs), 'start-fine');
     sum = mmSummary(res.trials, res.stairs);
     if (mmRank(sum) < 3) {
       // the answers did not settle: one more go after a short reminder; the steadier of the two blocks counts
       hint(''); await guarded(() => instruct('Thank you! Let’s do that once more; it often gets easier the second time.\n\n' + MM_TEXT));
-      await mmPractice(s, res.practice, 2, 6);
+      await mmPractice(s, res.practice, 2, 6, MM.pracEasy);
       hint(''); await guarded(() => instruct('Now the real rounds again: same task, no feedback.'));
-      const k0 = res.trials.length, st2 = await mmStairs(s, res.trials, 0, MM_BLOCK.start, 'start-repeat'), sum2 = mmSummary(res.trials.slice(k0), st2);
+      const k0 = res.trials.length, st2 = await mmStairs(s, res.trials, 0, MM_BLOCK.start, 'start-repeat');
+      await mmFine(s, res.trials, mmCenter(res.trials.slice(k0), st2), 'start-repeat-fine');
+      const sum2 = mmSummary(res.trials.slice(k0), st2);
       res.stairs = res.stairs.concat(st2); res.firstTry = sum; res.repeated = true;
       if (mmRank(sum2) > mmRank(sum) || (mmRank(sum2) === mmRank(sum) && (sum2.seLog ?? 9) <= (sum.seLog ?? 9))) { sum = sum2; res.used = 'start-repeat'; } else res.used = 'start';
     }
   } else {
-    await guarded(() => instruct('Same task as at the start: which way do the stripes move?\n\nKeep your eyes on the cross.\n←  left  ·  →  right\nGuess if you are not sure. About one minute.'));
+    await guarded(() => instruct('Same task as at the start: which way do the stripes move?\n\nKeep your eyes on the cross.\n↑  up  ·  ↓  down\nGuess if you are not sure. About one minute.'));
     res.stairs = await mmStairs(s, res.trials, s.match.matchLog, MM_BLOCK.end, 'end');
     sum = mmSummary(res.trials, res.stairs);
   }
@@ -762,7 +779,7 @@ function plotSvg(sum) {
 
 // ---------- saving ----------
 function runRecord(s, run) {
-  return { v: 3, id: `${s.id}_r${run.index}`, sessionId: s.id, participant: s.participant, group: s.group, plan: s.plan, eye: s.eye, run: run.index, runsPlanned: s.conditions.length, condition: run.condition, reps: s.reps, distanceCm: s.distanceCm, pxPerCm: r4(s.pxPerCm), refreshHz: r4(s.refreshHz), mmFramesPerStep: s.mmFrames, mmFrameMs: r4(s.mmFrameMs), screen: s.screen, ua: s.ua, startedAt: run.startedAt, endedAt: run.endedAt, savedAt: stamp(), savedAtMs: Date.now(), aborted: !!run.aborted, match: run.match, matchEnd: s.matchEnd || null, practice: run.practice, trials: run.trials, debrief: run.debrief, summary: run.summary };
+  return { v: 3, id: `${s.id}_r${run.index}`, sessionId: s.id, participant: s.participant, group: s.group, plan: s.plan, eye: s.eye, run: run.index, runsPlanned: s.conditions.length, condition: run.condition, reps: s.reps, distanceCm: s.distanceCm, pxPerCm: r4(s.pxPerCm), refreshHz: r4(s.refreshHz), mmDriftHz: MM.driftHz, screen: s.screen, ua: s.ua, startedAt: run.startedAt, endedAt: run.endedAt, savedAt: stamp(), savedAtMs: Date.now(), aborted: !!run.aborted, match: run.match, matchEnd: s.matchEnd || null, practice: run.practice, trials: run.trials, debrief: run.debrief, summary: run.summary };
 }
 async function saveRun(s, run) {
   const rec = runRecord(s, run);
@@ -833,7 +850,7 @@ function showResults(s) {
   }).join('') || '<p class="status">No part was completed.</p>';
   $('#resNote').hidden = !groups.length;
   const h0 = s.match, h1 = s.matchEnd;
-  $('#resFlick').textContent = !h0 ? '' : `Brightness match for all parts: red ${h0.matchRed} (${fmt(h0.matchLog, 3)} log` + (h0.seLog != null ? ` ± ${h0.seLog.toFixed(3)}` : '') + `, ${h0.nTrials} rounds, ${h0.reliability})` + (h1 ? ` · check at the end: red ${h1.matchRed} (${fmt(h1.matchLog - h0.matchLog, 3)} log from the start)` : ' · no check at the end');
+  $('#resFlick').textContent = !h0 ? '' : `Brightness match for all parts: red ${h0.matchRed} (${fmt(h0.matchLog, 3)} log` + (h0.seLog != null ? ` ± ${h0.seLog.toFixed(3)}` : '') + `, ${h0.nTrials} rounds, ${h0.reliability})` + (/^failed/.test(h0.reliability) ? ' · WARNING: the brightness match failed for this person, so treat the depth results with care' : /^uncertain/.test(h0.reliability) ? ' · CAUTION: the brightness match is uncertain for this person' : '') + (h1 ? ` · check at the end: red ${h1.matchRed} (${fmt(h1.matchLog - h0.matchLog, 3)} log from the start)` : ' · no check at the end');
   const unsaved = done.filter(r => r.saveState !== 'saved').length;
   $('#resSave').textContent = !done.length ? '' : (db && !unsaved) ? 'All runs are saved with this page. You can also download the file.' : 'Thank you! Press “Download my results” and email the file to the researcher before closing this page. If downloading doesn’t work, press Copy and paste the text into an email.';
   $('#results').hidden = false;
@@ -864,7 +881,7 @@ $('#setup').addEventListener('submit', async e => {
   const s = {
     id: `${code}-${idStamp()}`, participant: code, group: isCase ? 'case' : 'control', plan, conditions: plan.split(','),
     eye: $('#eye').value, reps: Number($('#reps').value), practiceN: Number($('#prac').value), distanceCm: Number($('#dist').value), pxPerCm,
-    refreshHz, mmFrames: mmFramesFor(refreshHz), mmFrameMs: 0, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio || 1 }, ua: navigator.userAgent, match: null, matchEnd: null, runs: []
+    refreshHz, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio || 1 }, ua: navigator.userAgent, match: null, matchEnd: null, runs: []
   };
   S.session = s; lastSession = s;
   $('#stage').hidden = false; document.body.style.overflow = 'hidden';
@@ -872,7 +889,6 @@ $('#setup').addEventListener('submit', async e => {
   paint(null); say('Getting ready…');
   const hz = await measureRefresh();
   if (hz > 30 && hz < 400) s.refreshHz = hz;
-  s.mmFrames = mmFramesFor(s.refreshHz); s.mmFrameMs = s.mmFrames * 1000 / s.refreshHz;
   try { await runSession(s); }
   finally {
     S.active = false; keyHandler = null; interruptFn = null; say(''); hint('');
