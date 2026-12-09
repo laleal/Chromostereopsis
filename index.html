@@ -39,21 +39,28 @@ textarea.copy{width:100%;height:140px;margin-top:10px;background:var(--panel);bo
 #results h2{font-size:clamp(26px,3vw,34px)}
 .runs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:18px}
 .run{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:18px;display:grid;gap:12px}
+.run{grid-template-rows:auto auto 1fr}
 .run h3{font-size:20px}
+.run .plot{align-self:end}
+.stats .wide{grid-column:1/-1}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px;margin:0}
 .stats dt{color:var(--mute);font-size:13.5px}
 .stats dd{margin:0;font-size:16px;font-variant-numeric:tabular-nums}
 .plot svg{display:block;width:100%;height:auto}
-.plot .tk{fill:var(--mute);font-size:12px}
-.plot .ax{fill:var(--mute);font-size:12.5px}
+.plot .tk{fill:var(--mute);font-size:12.5px}
+.plot .ax{fill:var(--mute);font-size:13px}
+.plot .lg{fill:var(--ink);font-size:14px}
+.plot .am{fill:var(--warn);font-size:14.5px;font-weight:700}
+.dia{color:var(--warn)}
+.nw{white-space:nowrap}
 </style>
 <section class="wrap" id="results" hidden>
   <div class="bar"><h2 id="resTitle">Session results</h2>
     <div class="btns"><button id="resCsv" class="pm-hide">Download trials (CSV)</button><button id="resHfp" class="pm-hide">Download flicker match (CSV)</button><button id="resAll" class="primary">Download my results</button><button id="resCopy">Copy my results</button><button id="newBtn" hidden>Next participant</button></div></div>
   <p class="status" id="resSave"></p>
   <p class="status" id="resFlick"></p>
+  <p class="status" id="resNote" hidden>How to read the diagrams: each dot shows how often red was picked as closer at one brightness step. If brightness alone decided, the curve would cross 50% on the dashed line; <span class="dia">◆</span> marks where it actually crosses. A steep curve means sure answers, a flat one means guessing. This is a quick look: small shifts can come from chance.</p>
   <div class="runs" id="resRuns"></div>
-  <p class="status" id="resNote" hidden>Quick look only: points are the share of trials on which red was judged nearer; the line is a logistic fit. Bias is minus the 50% point, in log units; positive means red looked nearer than its brightness alone predicts.</p>
   <textarea class="copy" id="resBox" hidden readonly aria-label="Trials CSV"></textarea>
 </section>
 
@@ -288,7 +295,7 @@ cap('db').then(d => {
   db = d || null;
   if (!db) { clearTimeout(dbTimer); return; }
   // inside Claude the researcher also gets the saved-runs list and the next-participant button
-  $('#saved').hidden = false; $('#newBtn').hidden = false; $('#resNote').hidden = false;
+  $('#saved').hidden = false; $('#newBtn').hidden = false;
   const loadTimer = setTimeout(() => { $('#runsStatus').textContent = 'Saved runs can’t be reached yet; the list may be out of date.'; }, 10000);
   clearTimeout(dbTimer);
   db.collection('runs').orderBy('savedAtMs', 'desc').limit(300).onSnapshot(snap => {
@@ -575,26 +582,71 @@ function summarize(run) {
     const a = pts[i - 1], b = pts[i];
     if (a.p < 0.5 && b.p >= 0.5) { out.bias = r4(-(a.d + (0.5 - a.p) * (b.d - a.d) / (b.p - a.p))); out.biasNote = 'read from the points'; return out; }
   }
-  if (pts.length && pts.every(x => x.p >= 0.5)) out.biasNote = 'more than +0.60: red looked nearer at every level';
-  else if (pts.length && pts.every(x => x.p < 0.5)) out.biasNote = 'below −0.45: blue looked nearer at every level';
+  if (pts.length && pts.every(x => x.p >= 0.5)) out.biasNote = 'more than +0.60: red looked closer at every step';
+  else if (pts.length && pts.every(x => x.p < 0.5)) out.biasNote = 'below −0.45: blue looked closer at every step';
   else out.biasNote = 'no clear 50% point';
   return out;
 }
+const fmtB = v => fmt(Math.abs(v) < 0.005 ? 0 : v);
+// shift: the curve crosses 50% inside the tested range · allred / allblue: it never does · unclear: no step is answered clearly either way (guessing)
+function readResult(sum) {
+  const ps = sum.levels.filter(v => v.n).map(v => v.k / v.n);
+  if (!ps.length || !(Math.min(...ps) <= 0.15 || Math.max(...ps) >= 0.85)) return 'unclear';
+  if (sum.bias != null) return 'shift';
+  if (ps.every(p => p >= 0.5)) return 'allred';
+  if (ps.every(p => p < 0.5)) return 'allblue';
+  return 'unclear';
+}
+const shiftWords = b => Math.abs(b) < 0.02 ? 'no clear shift' : b > 0 ? 'red looked closer' : 'blue looked closer';
+// small drawing helpers for the results diagrams: an arrowhead whose tip is at x (dir −1 points left, +1 right) and the ◆ marker
+const arrowHead = (x, y, dir, col) => `<path d="M${x.toFixed(1)} ${y}l${-dir * 9} -5v10z" fill="${col}"/>`;
+const diamond = (x, y, col) => `<path d="M${x.toFixed(1)} ${y - 7}l7 7l-7 7l-7 -7z" fill="${col}" stroke="#101216" stroke-width="1.5"/>`;
 function plotSvg(sum) {
-  const Wp = 560, Hp = 316, l = 52, r = 18, t = 34, b = 50, x0 = -0.7, x1 = 0.55;
-  const X = v => l + (v - x0) / (x1 - x0) * (Wp - l - r), Y = p => t + (1 - p) * (Hp - t - b);
-  let s = `<svg viewBox="0 0 ${Wp} ${Hp}" role="img" aria-label="Share of trials with red judged nearer at each brightness level">`;
+  const Wp = 560, Hp = 404, l = 66, r = 16, t = 78, b = 76, x0 = -0.7, x1 = 0.55, AMB = '#ffc163';
+  const X = v => l + (v - x0) / (x1 - x0) * (Wp - l - r), Y = p => t + (1 - p) * (Hp - t - b), cx = X(0), yb = Hp - b, ym = Y(0.5);
+  const halo = 'stroke="#101216" stroke-width="5" stroke-linejoin="round" paint-order="stroke"';
+  let s = `<svg viewBox="0 0 ${Wp} ${Hp}" role="img" aria-label="How often red was picked as closer at each brightness step. Left of the dashed line red was dimmer than blue, right of it brighter. If the curve crosses 50% left of the dashed line, red looked closer; right of it, blue looked closer.">`;
+  // key at the top: which way the 50% point can move, and what that means
+  s += `<text x="${cx}" y="20" text-anchor="middle" class="ax">Where the curve crosses 50%</text>`;
+  s += `<line x1="${cx - 12}" x2="${cx - 60}" y1="44" y2="44" stroke="${AMB}" stroke-width="2.5"/>${arrowHead(cx - 69, 44, -1, AMB)}<text x="${cx - 77}" y="48.5" text-anchor="end" class="lg">red looks closer</text>`;
+  s += `<line x1="${cx + 12}" x2="${cx + 60}" y1="44" y2="44" stroke="${AMB}" stroke-width="2.5"/>${arrowHead(cx + 69, 44, 1, AMB)}<text x="${cx + 77}" y="48.5" class="lg">blue looks closer</text>`;
+  s += diamond(cx, 44, AMB);
+  // grid, axes and the two reference lines
   for (const p of [0, 0.25, 0.5, 0.75, 1]) s += `<line x1="${l}" x2="${Wp - r}" y1="${Y(p)}" y2="${Y(p)}" stroke="#1f2329"/><text x="${l - 8}" y="${Y(p) + 4}" text-anchor="end" class="tk">${Math.round(p * 100)}%</text>`;
-  for (const d of LEVELS) s += `<text x="${X(d)}" y="${Hp - b + 18}" text-anchor="middle" class="tk">${fmt(d)}</text>`;
-  s += `<line x1="${X(0)}" x2="${X(0)}" y1="${t}" y2="${Hp - b}" stroke="#59606a" stroke-dasharray="3 3"/><line x1="${l}" x2="${Wp - r}" y1="${Y(0.5)}" y2="${Y(0.5)}" stroke="#59606a" stroke-dasharray="3 3"/>`;
-  s += `<text x="${X(0)}" y="${t - 14}" text-anchor="middle" class="ax">flicker match</text>`;
+  for (const d of LEVELS) s += `<text x="${X(d)}" y="${yb + 18}" text-anchor="middle" class="tk">${fmt(d)}</text>`;
+  s += `<line x1="${cx}" x2="${cx}" y1="${t}" y2="${yb}" stroke="#59606a" stroke-dasharray="3 3"/><line x1="${l}" x2="${Wp - r}" y1="${ym}" y2="${ym}" stroke="#59606a" stroke-dasharray="3 3"/>`;
+  s += `<text transform="translate(17 ${(t + yb) / 2}) rotate(-90)" text-anchor="middle" class="ax">Red picked as closer</text>`;
+  // what left and right mean on the brightness axis
+  s += `<text x="${cx}" y="${yb + 41}" text-anchor="middle" class="lg">equal</text><text x="${cx - 28}" y="${yb + 41}" text-anchor="end" class="lg">← red dimmer than blue</text><text x="${cx + 28}" y="${yb + 41}" class="lg">red brighter than blue →</text>`;
+  s += `<text x="${(l + Wp - r) / 2}" y="${yb + 64}" text-anchor="middle" class="ax">Brightness difference, log units (0 = your flicker match)</text>`;
   if (sum.fit) {
     let d = '';
     for (let i = 0; i <= 80; i++) { const v = x0 + i * (x1 - x0) / 80, p = 1 / (1 + Math.exp(-(sum.fit.b0 + sum.fit.b1 * v))); d += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(p).toFixed(1); }
     s += `<path d="${d}" fill="none" stroke="#ecebe7" stroke-width="2"/>`;
   }
-  for (const lv of sum.levels) if (lv.n) s += `<circle cx="${X(lv.d)}" cy="${Y(lv.k / lv.n)}" r="${(3 + Math.sqrt(lv.n)).toFixed(1)}" fill="#ff3a2b" fill-opacity=".85"><title>${fmt(lv.d)}: red nearer on ${lv.k} of ${lv.n}</title></circle>`;
-  s += `<text x="${(l + Wp - r) / 2}" y="${Hp - 8}" text-anchor="middle" class="ax">Red:blue luminance, log units from the flicker match</text>`;
+  for (const lv of sum.levels) if (lv.n) s += `<circle cx="${X(lv.d)}" cy="${Y(lv.k / lv.n)}" r="${(2.5 + Math.sqrt(lv.n)).toFixed(1)}" fill="#ff3a2b" fill-opacity=".85"><title>${fmt(lv.d)}: red picked as closer on ${lv.k} of ${lv.n} trials</title></circle>`;
+  // this person's result: an arrow from the dashed line to where the curve crosses 50%
+  // labels go where the curve is not: above the line on the left, below it on the right; kept inside the plot
+  const label = (txt, x, toLeft, below) => {
+    const w = txt.length * 8.2, y = below ? ym + 32 : ym - 22;
+    if (!toLeft && x + w <= Wp - r) return `<text x="${x.toFixed(1)}" y="${y}" class="am" ${halo}>${txt}</text>`;
+    return `<text x="${(toLeft ? Math.max(x, l + w) : Wp - r).toFixed(1)}" y="${y}" text-anchor="end" class="am" ${halo}>${txt}</text>`;
+  };
+  const kind = readResult(sum);
+  if (kind === 'shift') {
+    const px = X(Math.max(x0, Math.min(x1, -sum.bias))), dir = px < cx ? -1 : 1;
+    if (Math.abs(px - cx) > 20) s += `<line x1="${cx}" x2="${(px - dir * 17).toFixed(1)}" y1="${ym}" y2="${ym}" stroke="${AMB}" stroke-width="3"/>${arrowHead(px - dir * 8, ym, dir, AMB)}`;
+    s += diamond(px, ym, AMB);
+    s += sum.bias <= -0.02 ? label(`blue closer by ${Math.abs(sum.bias).toFixed(2)}`, px + 12, false, true)
+      : label(sum.bias < 0.02 ? 'no clear shift' : `red closer by ${sum.bias.toFixed(2)}`, px - 12, true, false);
+  } else if (kind === 'allred' || kind === 'allblue') {
+    // the curve never crosses 50% inside the tested range: point to the edge it would cross beyond
+    const red = kind === 'allred', px = red ? l + 4 : Wp - r - 4, dir = red ? -1 : 1;
+    s += `<line x1="${cx}" x2="${px - dir * 9}" y1="${ym}" y2="${ym}" stroke="${AMB}" stroke-width="3"/>${arrowHead(px, ym, dir, AMB)}`;
+    s += red ? label('red closer at every step', cx - 14, true, true) : label('blue closer at every step', cx + 14, false, false);
+  } else if (sum.levels.some(v => v.n)) {
+    s += `<text x="${cx}" y="${t + 22}" text-anchor="middle" class="am" ${halo}>unclear: no step was answered clearly</text>`;
+  }
   return s + '</svg>';
 }
 
@@ -654,14 +706,22 @@ async function runSession(s) {
 function showResults(s) {
   const done = s.runs.filter(r => r.summary);
   $('#resTitle').textContent = `Session results · ${s.participant}`;
-  $('#resRuns').innerHTML = done.map(r => {
-    const m = r.summary, h = r.hfp, q = r.debrief || {};
-    const match = h ? `red ${h.matchRed} · ${fmt(h.matchLog)} log · SD ${h.sdLog.toFixed(3)}` : 'not completed';
-    const bias = m.bias == null ? esc(m.biasNote || '–') : `${fmt(m.bias)} log` + (m.biasNote ? `, ${esc(m.biasNote)}` : '');
+  // one diagram per viewing condition: the two parts with the same eyes share one flicker match, so their trials are pooled
+  const groups = ['both', 'one'].map(c => ({ c, runs: done.filter(r => r.condition === c) })).filter(g => g.runs.length);
+  $('#resRuns').innerHTML = groups.map(g => {
+    const m = summarize({ trials: g.runs.flatMap(r => r.trials) }), idx = g.runs.map(r => r.index);
+    const title = `${g.c === 'one' ? 'One eye' : 'Both eyes'} · part${idx.length > 1 ? 's' : ''} ${idx.join(' and ')}` + g.runs.filter(r => r.aborted).map(r => ` · part ${r.index} ended early`).join('');
+    const kind = readResult(m);
+    const bias = kind === 'shift' ? `${fmtB(m.bias)} log · ${shiftWords(m.bias)}` + (m.biasNote ? ` (${esc(m.biasNote)})` : '')
+      : kind === 'allred' ? 'red looked closer at every step (more than +0.60)' : kind === 'allblue' ? 'blue looked closer at every step (below −0.45)'
+      : m.bias == null ? 'unclear' : `unclear (about ${fmtB(m.bias)} log)`;
+    const each = g.runs.map(r => { const k = readResult(r.summary); return `<span class="nw">part ${r.index}: ${k === 'shift' ? fmtB(r.summary.bias) : k === 'allred' ? '&gt; +0.60' : k === 'allblue' ? '&lt; −0.45' : 'unclear'}</span>`; }).join(' · ');
     const slope = m.fit ? `${m.fit.slope.toFixed(1)} per log unit` : '–';
-    const deb = q.vividness == null ? '–' : `depth ${q.vividness}/4 · closer: ${q.closer}`;
-    return `<article class="run"><h3>Run ${r.index} · ${esc(COND[r.condition])}${r.aborted ? ' · ended early' : ''}</h3><dl class="stats"><div><dt>Flicker match</dt><dd>${match}</dd></div><div><dt>Bias</dt><dd>${bias}</dd></div><div><dt>Slope</dt><dd>${slope}</dd></div><div><dt>Trials</dt><dd>${m.valid} answered${m.timeouts ? `, ${m.timeouts} timed out` : ''}</dd></div><div><dt>Debrief</dt><dd>${esc(deb)}</dd></div>${PMODE ? '' : `<div><dt>Storage</dt><dd>${esc(r.saveState || '')}</dd></div>`}</dl><div class="plot">${plotSvg(m)}</div></article>`;
-  }).join('') || '<p class="status">No run was completed.</p>';
+    const deb = g.runs.map(r => { const q = r.debrief || {}; return esc(`part ${r.index}: ` + (q.vividness == null ? '–' : `depth ${q.vividness}/4, closer: ${q.closer}`)); }).join('<br>');
+    const saved = g.runs.map(r => esc(`part ${r.index}: ${r.saveState || ''}`)).join('<br>');
+    return `<article class="run"><h3>${esc(title)}</h3><dl class="stats"><div><dt>Bias${idx.length > 1 ? ', both parts together' : ''}</dt><dd>${bias}</dd></div>${idx.length > 1 ? `<div><dt>Bias in each part</dt><dd>${each}</dd></div>` : ''}<div><dt>Slope</dt><dd>${slope}</dd></div><div><dt>Trials</dt><dd>${m.valid} answered${m.timeouts ? `, ${m.timeouts} timed out` : ''}</dd></div><div class="wide"><dt>After each part</dt><dd>${deb}</dd></div>${PMODE ? '' : `<div><dt>Storage</dt><dd>${saved}</dd></div>`}</dl><div class="plot">${plotSvg(m)}</div></article>`;
+  }).join('') || '<p class="status">No part was completed.</p>';
+  $('#resNote').hidden = !groups.length;
   const h0 = s.hfp, h1 = s.hfpEnd;
   $('#resFlick').textContent = !h0 ? '' : `Flicker match for all parts: red ${h0.matchRed} (${fmt(h0.matchLog)} log, ${h0.settings.length} settings, SD ${h0.sdLog.toFixed(3)})` + (h1 ? ` · check at the end: red ${h1.matchRed} (${fmt(h1.matchLog - h0.matchLog)} log from the start)` : ' · no check at the end');
   const unsaved = done.filter(r => r.saveState !== 'saved').length;
