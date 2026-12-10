@@ -76,15 +76,15 @@ form{display:grid;gap:15px}
 input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .readout{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-variant-numeric:tabular-nums}
-.checks{display:grid;gap:14px;margin:6px 0 0;padding:0;border:0}
-.checks legend{padding:0;margin-bottom:10px;font-size:19px}
-.checks label{display:flex;gap:12px;align-items:flex-start;font-size:18px;line-height:1.45}
-.checks input{width:24px;height:24px;margin:2px 0 0;accent-color:var(--ink);flex:none}
+.checks{display:grid;gap:9px;margin:2px 0 0;padding:0;border:0}
+.checks legend{padding:0;margin-bottom:8px}
+.checks label{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.checks input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink);flex:none}
 /* colour filters: one short line with a big icon, because a long text is skipped; the steps sit behind 'How?' */
-.filter{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start;padding:14px 16px;border:2px solid var(--warn);border-radius:14px;background:#17130b}
-.filter .ficon{width:80px;height:80px;display:block}
-.filter .fhead{margin:2px 0 10px;font-size:21px;font-weight:700;line-height:1.25;color:var(--warn)}
-.filter details{margin-top:8px;font-size:15px;color:var(--mute)}
+.filter{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;padding:12px 14px;border:2px solid var(--warn);border-radius:14px;background:#17130b}
+.filter .ficon{width:56px;height:56px;display:block}
+.filter .fhead{margin:0 0 6px;font-size:16px;font-weight:700;line-height:1.3;color:var(--warn)}
+.filter details{margin-top:6px;font-size:14px;color:var(--mute)}
 .filter summary{cursor:pointer;width:max-content;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .filter .os{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 22px;margin-top:6px}
 .filter .os b{display:block;margin:6px 0 2px;color:var(--ink)}
