@@ -76,10 +76,20 @@ form{display:grid;gap:15px}
 input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .readout{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-variant-numeric:tabular-nums}
-.checks{display:grid;gap:9px;margin:2px 0 0;padding:0;border:0}
-.checks legend{padding:0;margin-bottom:8px}
-.checks label{display:flex;gap:10px;align-items:flex-start;font-size:15px}
-.checks input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink);flex:none}
+.checks{display:grid;gap:14px;margin:6px 0 0;padding:0;border:0}
+.checks legend{padding:0;margin-bottom:10px;font-size:19px}
+.checks label{display:flex;gap:12px;align-items:flex-start;font-size:18px;line-height:1.45}
+.checks input{width:24px;height:24px;margin:2px 0 0;accent-color:var(--ink);flex:none}
+/* colour filters: one short line with a big icon, because a long text is skipped; the steps sit behind 'How?' */
+.filter{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start;padding:14px 16px;border:2px solid var(--warn);border-radius:14px;background:#17130b}
+.filter .ficon{width:80px;height:80px;display:block}
+.filter .fhead{margin:2px 0 10px;font-size:21px;font-weight:700;line-height:1.25;color:var(--warn)}
+.filter details{margin-top:8px;font-size:15px;color:var(--mute)}
+.filter summary{cursor:pointer;width:max-content;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.filter .os{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 22px;margin-top:6px}
+.filter .os b{display:block;margin:6px 0 2px;color:var(--ink)}
+.filter ol{margin:0;padding-left:20px}
+
 .go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px}
 .go .note{color:var(--mute);font-size:14px}
 .preview figure{margin:0;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line)}
@@ -96,7 +106,7 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
   </header>
   <div class="grid">
     <form id="setup" novalidate>
-      <div class="f"><label for="pcode">Your participant code</label><input id="pcode" type="text" maxlength="20" autocomplete="off" placeholder="P01" spellcheck="false"><small>Use the code the researcher gave you. No names.</small></div>
+      <div class="f"><label for="pname">Your name</label><input id="pname" type="text" maxlength="40" autocomplete="off" placeholder="First name" spellcheck="false"><small>Your first name is enough.</small></div>
       <div class="f"><label for="eye">Eye to look with when one eye is covered</label><select id="eye"><option value="right">Right eye</option><option value="left">Left eye</option></select></div>
       <div class="pm-hide"><select id="group"><option value="control">Control</option><option value="case">Case</option></select></div>
       <div class="f pm-hide" id="planBox"><label for="plan">Run order</label><select id="plan"></select><small id="planNote"></small></div>
@@ -108,7 +118,14 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
       <div class="f"><span class="lbl">Screen size</span><div class="readout"><span id="scaleTxt"></span><button type="button" id="calBtn">Measure with a bank card</button></div></div>
       <div class="f"><span class="lbl">Screen check</span><div class="readout"><span id="hzTxt">Measuring…</span><button type="button" id="hzBtn">Check again</button></div></div>
       <fieldset class="checks"><legend class="lbl">Before starting</legend>
-        <label><input type="checkbox" class="ck"><span>Night light (Windows) or Night Shift and True Tone (Mac), blue-light filters and auto-brightness are off; screen brightness is fixed.</span></label>
+        <div class="filter"><svg class="ficon" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="8" width="56" height="38" rx="5" fill="#3a2810" stroke="#ffc163" stroke-width="3"/><path d="M24 56h16M32 46v10" stroke="#ffc163" stroke-width="3" stroke-linecap="round"/><path d="M29.57 14.58A12.5 12.5 0 1 0 42.96 30.65A10.5 10.5 0 0 1 29.57 14.58Z" fill="#ffc163"/><path d="M10 43L54 11" stroke="#17130b" stroke-width="8.5" stroke-linecap="round"/><path d="M10 43L54 11" stroke="#ff3a2b" stroke-width="4.5" stroke-linecap="round"/></svg><div>
+          <p class="fhead">Turn off Night Shift, True Tone and Night light</p>
+          <label><input type="checkbox" class="ck"><span>Done. Blue-light filters and automatic brightness are off too.</span></label>
+          <details><summary>How?</summary><div class="os">
+            <div><b>Mac</b><ol><li>Apple menu → System Settings → Displays</li><li>Turn off True Tone</li><li>Night Shift… → Schedule: Off</li><li>Turn off Automatically adjust brightness</li></ol></div>
+            <div><b>Windows</b><ol><li>Start → Settings → System → Display</li><li>Turn off Night light</li><li>Under Brightness, turn off automatic brightness</li><li>Turn off your laptop maker’s eye-care mode</li></ol></div>
+          </div></details>
+        </div></div>
         <label><input type="checkbox" class="ck"><span>I’m in a dim room with one lamp on, at the distance above from the screen.</span></label>
         <label><input type="checkbox" class="ck"><span>I don’t have epilepsy or sensitivity to flickering light or moving patterns, and I know I can close my eyes and press Esc to stop.</span></label>
       </fieldset>
@@ -151,7 +168,7 @@ th{color:var(--mute);font-weight:400}
     <div class="btns"><button id="allCsv" hidden>Download all trials (CSV)</button><button id="allHfp" hidden>Download all brightness matches (CSV)</button><button id="allCopy" hidden>Copy all trials (CSV)</button></div></div>
   <div class="scroll"><table><thead><tr><th>Participant</th><th>Group</th><th>Run</th><th>Condition</th><th class="num">Trials</th><th class="num">Match, log</th><th class="num">Bias, log</th><th>Saved</th></tr></thead><tbody id="runsBody"></tbody></table></div>
   <p class="status" id="runsStatus">Connecting to this page's storage…</p>
-  <p class="status">Runs are stored with this page, visible to its owner and editors only, under participant codes. Nothing leaves this browser otherwise.</p>
+  <p class="status">Runs are stored with this page, visible to its owner and editors only, under the names participants enter. Nothing leaves this browser otherwise.</p>
   <textarea class="copy" id="allBox" hidden readonly aria-label="All trials CSV"></textarea>
 </section>
 
@@ -238,7 +255,7 @@ let refreshHz = null;
 function fillPlans() {
   const g = $('#group').value;
   $('#plan').innerHTML = PLANS[g].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-  $('#planNote').textContent = 'Odd participant numbers start with both eyes, even numbers with one eye.';
+  $('#planNote').textContent = 'Each session gets one of the two orders at random.';
 }
 function updateNotes() {
   const reps = Number($('#reps').value) || 0;
@@ -259,11 +276,14 @@ function measureRefresh() {
     requestAnimationFrame(f);
   });
 }
-function cleanCode() { return $('#pcode').value.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20); }
+// the name as typed: letters of any language, digits, spaces, hyphens, apostrophes and full stops
+function personName() { return $('#pname').value.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').replace(/^[ .'’-]+/, '').trim().slice(0, 40); }
+// the name as it goes into file names and record ids
+const fileSafe = n => String(n).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'participant';
 function formState() {
-  const code = cleanCode(), reps = Number($('#reps').value), prac = Number($('#prac').value), dist = Number($('#dist').value);
+  const name = personName(), reps = Number($('#reps').value), prac = Number($('#prac').value), dist = Number($('#dist').value);
   const checks = [...document.querySelectorAll('.ck')].every(c => c.checked);
-  if (!code) return 'Enter a participant code.';
+  if (!name) return 'Enter your name.';
   if (!(reps >= 2 && reps <= 30 && reps % 2 === 0)) return 'Repeats must be an even number from 2 to 30.';
   if (!(prac >= 0 && prac <= 30)) return 'Practice trials must be 0 to 30.';
   if (!(dist >= 30 && dist <= 120)) return 'Viewing distance must be 30 to 120 cm.';
@@ -275,7 +295,7 @@ function formState() {
 function refreshStart() { const msg = formState(); $('#startBtn').disabled = !!msg; $('#startNote').textContent = msg || 'Ready. The page will switch to full screen.'; }
 
 $('#group').addEventListener('change', () => { fillPlans(); refreshStart(); });
-['#pcode', '#reps', '#prac', '#dist'].forEach(s => $(s).addEventListener('input', () => { updateNotes(); refreshStart(); }));
+['#pname', '#reps', '#prac', '#dist'].forEach(s => $(s).addEventListener('input', () => { updateNotes(); refreshStart(); }));
 document.querySelectorAll('.ck').forEach(c => c.addEventListener('change', refreshStart));
 $('#hzBtn').addEventListener('click', async () => { refreshHz = null; showHz(); refreshHz = await measureRefresh(); showHz(); refreshStart(); });
 
@@ -858,15 +878,15 @@ function showResults(s) {
 }
 let lastSession = null;
 const sessionRecords = () => lastSession ? lastSession.runs.filter(r => r.summary).map(r => runRecord(lastSession, r)) : [];
-$('#resCsv').addEventListener('click', () => offer(`chromo-${lastSession.participant}-${lastSession.id.slice(-15, -7)}-trials.csv`, toCsv(TRIAL_COLS, sessionRecords().flatMap(trialRows)), $('#resSave')));
-$('#resHfp').addEventListener('click', () => offer(`chromo-${lastSession.participant}-${lastSession.id.slice(-15, -7)}-match.csv`, toCsv(MATCH_COLS, sessionRecords().flatMap(matchRows)), $('#resSave')));
+$('#resCsv').addEventListener('click', () => offer(`chromo-${fileSafe(lastSession.participant)}-${lastSession.id.slice(-15, -7)}-trials.csv`, toCsv(TRIAL_COLS, sessionRecords().flatMap(trialRows)), $('#resSave')));
+$('#resHfp').addEventListener('click', () => offer(`chromo-${fileSafe(lastSession.participant)}-${lastSession.id.slice(-15, -7)}-match.csv`, toCsv(MATCH_COLS, sessionRecords().flatMap(matchRows)), $('#resSave')));
 const resultsJson = () => JSON.stringify({ study: 'chromostereopsis', exported: stamp(), runs: sessionRecords() }, null, 1);
-$('#resAll').addEventListener('click', () => offer(`chromo-${lastSession.participant}-${lastSession.id.slice(-15, -7)}-results.json`, resultsJson(), $('#resSave')));
+$('#resAll').addEventListener('click', () => offer(`chromo-${fileSafe(lastSession.participant)}-${lastSession.id.slice(-15, -7)}-results.json`, resultsJson(), $('#resSave')));
 $('#resCopy').addEventListener('click', () => PMODE ? copyText(resultsJson(), $('#resSave'), $('#resBox')) : copyText(toCsv(TRIAL_COLS, sessionRecords().flatMap(trialRows)), $('#resSave'), $('#resBox')));
 $('#newBtn').addEventListener('click', () => {
   $('#results').hidden = true; $('#resBox').hidden = true;
-  $('#pcode').value = ''; document.querySelectorAll('.ck').forEach(c => { c.checked = false; });
-  refreshStart(); $('#pcode').focus(); window.scrollTo(0, 0);
+  $('#pname').value = ''; document.querySelectorAll('.ck').forEach(c => { c.checked = false; });
+  refreshStart(); $('#pname').focus(); window.scrollTo(0, 0);
 });
 
 $('#setup').addEventListener('submit', async e => {
@@ -874,12 +894,13 @@ $('#setup').addEventListener('submit', async e => {
   if (S.active || formState()) { refreshStart(); return; }
   S.wantFs = await goFullscreen();
   if (document.activeElement) document.activeElement.blur();
-  // four runs in a mirrored order; everyone, including the case (code C1), alternates by number: odd starts with both eyes, even with one eye
-  const code = cleanCode(), isCase = /^c1$/i.test(code), num = parseInt((code.match(/\d+/) || [''])[0], 10);
-  const bothFirst = Number.isFinite(num) ? num % 2 === 1 : Math.random() < 0.5;
+  // four runs in a mirrored order. Without numbered codes there is no odd/even to go by, so each session gets one of the
+  // two orders at random (it is saved as `plan`). Typing C1 as the name still marks the case, the stereoblind participant
+  const name = personName(), isCase = /^c1$/i.test(name);
+  const bothFirst = Math.random() < 0.5;
   const plan = bothFirst ? 'both,one,one,both' : 'one,both,both,one';
   const s = {
-    id: `${code}-${idStamp()}`, participant: code, group: isCase ? 'case' : 'control', plan, conditions: plan.split(','),
+    id: `${fileSafe(name)}-${idStamp()}`, participant: name, group: isCase ? 'case' : 'control', plan, conditions: plan.split(','),
     eye: $('#eye').value, reps: Number($('#reps').value), practiceN: Number($('#prac').value), distanceCm: Number($('#dist').value), pxPerCm,
     refreshHz, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio || 1 }, ua: navigator.userAgent, match: null, matchEnd: null, runs: []
   };
