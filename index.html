@@ -106,7 +106,7 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
   </header>
   <div class="grid">
     <form id="setup" novalidate>
-      <div class="f"><label for="pname">Your name</label><input id="pname" type="text" maxlength="40" autocomplete="off" placeholder="First name" spellcheck="false"><small>Your first name is enough.</small></div>
+      <div class="f"><label for="pname">Name or nickname</label><input id="pname" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div>
       <div class="f"><label for="eye">Eye to look with when one eye is covered</label><select id="eye"><option value="right">Right eye</option><option value="left">Left eye</option></select></div>
       <div class="pm-hide"><select id="group"><option value="control">Control</option><option value="case">Case</option></select></div>
       <div class="f pm-hide" id="planBox"><label for="plan">Run order</label><select id="plan"></select><small id="planNote"></small></div>
@@ -145,7 +145,7 @@ input[type=text],input[type=number],select{width:100%;min-height:44px;font-size:
         <h2>What you need</h2>
         <ul>
           <li>Use a laptop or desktop computer with a keyboard, in Chrome or Edge. A phone or tablet won’t work.</li>
-          <li>You need a bank card (to measure your screen), a tape measure, and a see-through-but-blurry eye cover: tissue or baking paper taped over one lens of a pair of glasses, or held over the eye.</li>
+          <li>You need a bank card, a tape measure, and baking paper or a tissue to cover one eye (not your hand).</li>
           <li>Sit 50 cm from the screen, measured from your eyes, in a dimly lit room with one lamp on.</li>
           <li>It takes about 20 minutes, in four short parts. The screen shows you when to cover an eye and when to take the cover off.</li>
           <li>At the end, download your results file and email it to the researcher.</li>
@@ -283,7 +283,7 @@ const fileSafe = n => String(n).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu
 function formState() {
   const name = personName(), reps = Number($('#reps').value), prac = Number($('#prac').value), dist = Number($('#dist').value);
   const checks = [...document.querySelectorAll('.ck')].every(c => c.checked);
-  if (!name) return 'Enter your name.';
+  if (!name) return 'Enter a name or nickname.';
   if (!(reps >= 2 && reps <= 30 && reps % 2 === 0)) return 'Repeats must be an even number from 2 to 30.';
   if (!(prac >= 0 && prac <= 30)) return 'Practice trials must be 0 to 30.';
   if (!(dist >= 30 && dist <= 120)) return 'Viewing distance must be 30 to 120 cm.';
